@@ -17,10 +17,10 @@ internal object BundledBilibiliSource {
     private const val MARKER = ".bilibili-bundled-v1"
     private val packageFiles = setOf("manifest.json", "index.js")
 
-    /** Install once, then leave the directory alone: updates arrive through the normal import path. */
+    /** Install the packaged build, and take a newer package on upgrade while keeping user state. */
     fun ensure(context: Context, root: File) {
         val destination = File(root, ID)
-        if (destination.exists() || File(root, MARKER).isFile) return
+        if (File(root, MARKER).isFile) return
         root.mkdirs()
         val bytes = context.assets.open(ASSET).use { it.readBytes() }
         val temporary = File(root, ".bundle-bilibili-${UUID.randomUUID()}").apply { mkdirs() }
@@ -36,12 +36,45 @@ internal object BundledBilibiliSource {
                 }
             }
             check(names == packageFiles)
-            check(PluginManifest.parse(File(temporary, "manifest.json").readText()).id == ID)
-            File(temporary, "state.json").writeText("""{"enabled":true,"revision":0}""")
-            if (destination.exists() || !temporary.renameTo(destination)) return
+            val manifest = PluginManifest.parse(File(temporary, "manifest.json").readText())
+            check(manifest.id == ID)
+            val installed = File(destination, "manifest.json").takeIf(File::isFile)
+                ?.let { runCatching { PluginManifest.parse(it.readText()) }.getOrNull() }
+            if (installed != null && !isNewer(manifest.version, installed.version)) return
+            val state = File(destination, "state.json").takeIf(File::isFile)?.readText()
+                ?: """{"enabled":true,"revision":0}"""
+            File(temporary, "state.json").writeText(state)
+            File(destination, "artwork").takeIf(File::isDirectory)?.let {
+                check(it.copyRecursively(File(temporary, "artwork"), overwrite = true))
+            }
+            if (!destination.exists()) {
+                check(temporary.renameTo(destination))
+                return
+            }
+            val backup = File(root, ".bundle-bilibili-old-${UUID.randomUUID()}")
+            check(destination.renameTo(backup))
+            try {
+                check(temporary.renameTo(destination))
+            } catch (error: Exception) {
+                destination.deleteRecursively()
+                check(backup.renameTo(destination))
+                throw error
+            }
+            backup.deleteRecursively()
         } finally {
             temporary.deleteRecursively()
         }
+    }
+
+    private fun isNewer(candidate: String, installed: String): Boolean {
+        val next = candidate.split('.')
+        val current = installed.split('.')
+        for (index in 0 until maxOf(next.size, current.size)) {
+            val left = next.getOrNull(index)?.toIntOrNull() ?: 0
+            val right = current.getOrNull(index)?.toIntOrNull() ?: 0
+            if (left != right) return left > right
+        }
+        return false
     }
 
     /** An explicit removal stays removed across upgrades. */
