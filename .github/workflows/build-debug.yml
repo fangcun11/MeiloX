@@ -2,6 +2,12 @@ name: Build Debug APK
 
 on:
   workflow_dispatch:
+    inputs:
+      application_id:
+        description: 'applicationId（默认装成并存版）'
+        required: false
+        default: 'com.neoruaa.meilox.bili'
+        type: string
 
 permissions:
   contents: read
@@ -41,7 +47,7 @@ jobs:
           gradle-version: current
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug -Pglasmio.source=true -Pmei.buildCommitSha=${{ github.sha }}
+        run: gradle :app:assembleDebug -Pglasmio.source=true -Pmei.applicationId=${{ inputs.application_id }} -Pmei.buildCommitSha=${{ github.sha }}
 
       - name: Rename APK
         run: |
@@ -50,6 +56,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
+          name: MeiloX-debug-bili
           path: MeiloX-debug-bili-*.apk
           if-no-files-found: error
           archive: false
