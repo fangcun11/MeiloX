@@ -1,0 +1,55 @@
+name: Build Debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Checkout latest Glasmio source
+        uses: actions/checkout@v7
+        with:
+          repository: NEORUAA/Glasmio
+          path: .glasmio-ci
+          persist-credentials: false
+
+      - name: Place Glasmio beside the app checkout
+        run: mv "$GITHUB_WORKSPACE/.glasmio-ci" "$GITHUB_WORKSPACE/../Glasmio"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 15859902
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.1" "platforms;android-37.2" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: current
+
+      - name: Assemble debug APK
+        run: gradle :app:assembleDebug -Pglasmio.source=true -Pmei.buildCommitSha=${{ github.sha }}
+
+      - name: Rename APK
+        run: |
+          apk="$(ls app/build/outputs/apk/debug/*.apk | head -n 1)"
+          mv "$apk" "MeiloX-debug-bili-${GITHUB_RUN_NUMBER}.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: MeiloX-debug-bili-*.apk
+          if-no-files-found: error
+          archive: false

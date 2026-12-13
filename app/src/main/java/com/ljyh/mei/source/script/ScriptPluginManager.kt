@@ -97,6 +97,7 @@ class ScriptPluginManager @Inject constructor(
         val incomplete = PluginInstallJournal.recover(root) { fingerprint(it, installed = true) }
         try {
             BundledSourceProvisioner.ensure(context, root, secrets)
+            runCatching { BundledBilibiliSource.ensure(context, root) }
             mutableStartupError.value = if (incomplete.isEmpty()) null else context.getString(R.string.source_notice_incomplete_install)
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) {
@@ -673,6 +674,7 @@ class ScriptPluginManager @Inject constructor(
     suspend fun uninstall(id: String) = withContext(Dispatchers.IO) { mutex.withLock {
         val provider = providers[id] ?: invalid("Source is not installed")
         if (id == BundledSourceProvisioner.NETEASE_ID) BundledSourceProvisioner.removed(root)
+        if (id == BundledBilibiliSource.ID) BundledBilibiliSource.removed(root)
         changeSource(id) { _, _ ->
             try {
                 SourceWebProfiles.retire(context, provider.id, provider.instanceId)
